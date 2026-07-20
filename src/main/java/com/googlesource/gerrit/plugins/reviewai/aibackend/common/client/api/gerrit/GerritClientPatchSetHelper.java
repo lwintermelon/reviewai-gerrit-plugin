@@ -73,7 +73,9 @@ public class GerritClientPatchSetHelper {
   }
 
   public static String filterPatchByEnabledFileExtensions(
-      String formattedPatch, List<String> enabledFileExtensions) {
+      String formattedPatch,
+      List<String> enabledFileExtensions,
+      List<String> disabledPathPatterns) {
     Matcher diffStartMatcher = DIFF_START_PATTERN.matcher(formattedPatch);
     if (!diffStartMatcher.find()) {
       return formattedPatch;
@@ -92,7 +94,9 @@ public class GerritClientPatchSetHelper {
       String diffSection =
           formattedPatch.substring(diffSectionStarts.get(i), diffSectionStarts.get(i + 1));
       String filename = extractFilenameFromPatchSection(diffSection);
-      if (filename != null && matchesExtensionList(filename, enabledFileExtensions)) {
+      if (filename != null
+          && !matchesDisabledPathPattern(filename, disabledPathPatterns)
+          && matchesExtensionList(filename, enabledFileExtensions)) {
         filteredPatch.append(diffSection);
       }
     }
@@ -100,6 +104,20 @@ public class GerritClientPatchSetHelper {
     String result = filteredPatch.toString();
     log.debug("Patch filtered by enabled file extensions: {}", result);
     return result;
+  }
+
+  public static boolean matchesDisabledPathPattern(
+      String filename, List<String> patterns) {
+    if (patterns == null || patterns.isEmpty()) {
+      return false;
+    }
+    for (String pattern : patterns) {
+      if (!pattern.isEmpty() && filename.startsWith(pattern)) {
+        log.debug("Filename '{}' matches disabled path pattern: '{}'", filename, pattern);
+        return true;
+      }
+    }
+    return false;
   }
 
   private static String extractFilenameFromPatchSection(String diffSection) {

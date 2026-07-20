@@ -43,6 +43,8 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.googlesource.gerrit.plugins.reviewai.aibackend.common.client.api.gerrit.GerritClientPatchSetHelper.filterPatchByEnabledFileExtensions;
+import static com.googlesource.gerrit.plugins.reviewai.aibackend.common.client.api.gerrit.GerritClientPatchSetHelper.matchesDisabledPathPattern;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -53,6 +55,8 @@ public class GerritClientPatchSetReviewAiTest extends TestBase {
       "__files/openai/gerritVerboseRenamePatch.txt";
   private static final String MIXED_EXTENSION_PATCH_FILE =
       "__files/openai/mixedExtensionPatch.txt";
+  private static final String MIXED_PATH_PATCH_FILE =
+      "__files/openai/mixedPathPatch.txt";
   private static final String CONTEXT_LINES_PATCH_FILE =
       "__files/openai/gerritContextLinesPatch.txt";
   private static final String CONTEXT_PATCH_ORIGINAL_FILE =
@@ -130,6 +134,104 @@ public class GerritClientPatchSetReviewAiTest extends TestBase {
     Assert.assertEquals(List.of("allowed.py"), client.getPatchSetFiles());
   }
 
+  @Test
+  public void matchesDisabledPathPatternReturnsTrueForPathPrefixMatch() {
+    // Directory at repo root
+    Assert.assertTrue(matchesDisabledPathPattern("gen/generated.py", List.of("gen/")));
+    Assert.assertTrue(matchesDisabledPathPattern("gen/subdir/file.py", List.of("gen/")));
+    // Other directory patterns
+    Assert.assertTrue(matchesDisabledPathPattern("src/main.py", List.of("src/")));
+    Assert.assertTrue(matchesDisabledPathPattern("generated/File.java", List.of("generated/")));
+    // Multi-segment path prefix
+    Assert.assertTrue(
+        matchesDisabledPathPattern("apps/tnasonline/ent/File.java", List.of("apps/tnasonline/ent/")));
+  }
+
+  @Test
+  public void matchesDisabledPathPatternReturnsFalseForNoPathPrefixMatch() {
+    // Not at path start
+    Assert.assertFalse(matchesDisabledPathPattern("src/gen/File.java", List.of("gen/")));
+    Assert.assertFalse(matchesDisabledPathPattern("deep/nested/gen/sub/File.java", List.of("gen/")));
+    Assert.assertFalse(matchesDisabledPathPattern("prefix/apps/tnasonline/ent/File.java", List.of("apps/tnasonline/ent/")));
+    // Completely different path
+    Assert.assertFalse(matchesDisabledPathPattern("src/main.py", List.of("gen/")));
+    // File without directory prefix
+    Assert.assertFalse(matchesDisabledPathPattern("gen.py", List.of("gen/")));
+    // Not a directory boundary
+    Assert.assertFalse(matchesDisabledPathPattern("generate/File.java", List.of("gen/")));
+    // Multi-segment: entity ≠ ent
+    Assert.assertFalse(
+        matchesDisabledPathPattern("apps/tnasonline/entity/File.java", List.of("apps/tnasonline/ent/")));
+  }
+
+  @Test
+  public void matchesDisabledPathPatternHandlesEmptyAndNullPatterns() {
+    Assert.assertFalse(matchesDisabledPathPattern("gen/file.py", List.of()));
+    Assert.assertFalse(matchesDisabledPathPattern("gen/file.py", null));
+    Assert.assertFalse(matchesDisabledPathPattern("gen/file.py", List.of("")));
+  }
+
+  @Test
+  public void getPatchSetExcludesFilesMatchingDisabledPathPatterns() throws Exception {
+    when(config.getGerritApi()).thenReturn(gerritApi);
+    when(gerritApi.changes()).thenReturn(changes);
+    when(changes.id(PROJECT_NAME.get(), BRANCH_NAME.shortName(), CHANGE_ID.get()))
+        .thenReturn(changeApi);
+    when(changeApi.current()).thenReturn(revisionApi);
+    when(revisionApi.patch()).thenReturn(BinaryResult.create(getMixedPathPatch()));
+    when(config.getAiReviewCommitMessages()).thenReturn(false);
+    when(config.getEnabledFileExtensions()).thenReturn(List.of("py"));
+    when(config.getDisabledPathPatterns()).thenReturn(List.of("gen/"));
+
+    when(revisionApi.file("src/main.py")).thenReturn(fileApi);
+    DiffInfo diffInfo = new DiffInfo();
+    diffInfo.content = new ArrayList<>();
+    when(fileApi.diff(0)).thenReturn(diffInfo);
+
+    GerritClientPatchSetReviewAi client = new GerritClientPatchSetReviewAi(config);
+    String patchSet = client.getPatchSet(new ChangeSetData(1, -1, 1), getGerritChange());
+
+    // Files under gen/ should be excluded despite having .py extension
+    Assert.assertFalse(patchSet.contains("diff --git a/gen/generated.py b/gen/generated.py"));
+    Assert.assertFalse(patchSet.contains("old generated"));
+    Assert.assertFalse(patchSet.contains("diff --git a/gen/subdir/also_generated.py b/gen/subdir/also_generated.py"));
+    // File outside gen/ with matching extension should still be included
+    Assert.assertTrue(patchSet.contains("diff --git a/src/main.py b/src/main.py"));
+    Assert.assertTrue(patchSet.contains("old main"));
+    Assert.assertEquals(List.of("src/main.py"), client.getPatchSetFiles());
+  }
+
+  @Test
+  public void filterPatchByEnabledFileExtensionsExcludesDisabledPathPatterns() throws Exception {
+    String patch = getMixedPathPatch();
+    List<String> enabledExtensions = List.of("py");
+    List<String> disabledPaths = List.of("gen/");
+
+    String filtered = filterPatchByEnabledFileExtensions(patch, enabledExtensions, disabledPaths);
+
+    // Files under gen/ should be stripped
+    Assert.assertFalse(filtered.contains("gen/generated.py"));
+    Assert.assertFalse(filtered.contains("gen/subdir/also_generated.py"));
+    // src/main.py should be kept
+    Assert.assertTrue(filtered.contains("src/main.py"));
+    // Non-diff header content after last gen/ section should be preserved
+    Assert.assertTrue(filtered.contains("old main"));
+  }
+
+  @Test
+  public void filterPatchByEnabledFileExtensionsKeepsAllWhenPathPatternsEmpty() throws Exception {
+    String patch = getMixedPathPatch();
+    List<String> enabledExtensions = List.of("py");
+    List<String> disabledPaths = List.of();
+
+    String filtered = filterPatchByEnabledFileExtensions(patch, enabledExtensions, disabledPaths);
+
+    // With no disabled patterns, all .py files should be kept
+    Assert.assertTrue(filtered.contains("gen/generated.py"));
+    Assert.assertTrue(filtered.contains("gen/subdir/also_generated.py"));
+    Assert.assertTrue(filtered.contains("src/main.py"));
+  }
+
   private RevCommit createRenameCommit() throws Exception {
     try (Git git = Git.init().setDirectory(tempFolder.newFolder("repo")).call()) {
       gitDir = git.getRepository().getDirectory().toPath();
@@ -201,6 +303,10 @@ public class GerritClientPatchSetReviewAiTest extends TestBase {
 
   private String getMixedExtensionPatch() throws Exception {
     return Files.readString(TEST_RESOURCES_PATH.resolve(MIXED_EXTENSION_PATCH_FILE));
+  }
+
+  private String getMixedPathPatch() throws Exception {
+    return Files.readString(TEST_RESOURCES_PATH.resolve(MIXED_PATH_PATCH_FILE));
   }
 
   private String getContextLinesPatch() throws Exception {

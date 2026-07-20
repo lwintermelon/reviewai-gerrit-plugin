@@ -76,6 +76,7 @@ public class Configuration extends ConfigCore {
           });
   private static final List<String> DEFAULT_DIRECTIVES = new ArrayList<>();
   private static final int DEFAULT_MAX_REVIEW_LINES = 1000;
+  private static final String DEFAULT_DISABLED_PATH_PATTERNS = "";
   private static final int DEFAULT_PATCH_CONTEXT_LINES = 3;
   private static final boolean DEFAULT_ENABLED_VOTING = false;
   private static final boolean DEFAULT_CONVERT_NEUTRAL_REVIEW_SCORE_TO_POSITIVE = true;
@@ -134,6 +135,7 @@ public class Configuration extends ConfigCore {
   private static final String KEY_MAX_REVIEW_LINES = "maxReviewLines";
   private static final String KEY_PATCH_CONTEXT_LINES = "patchContextLines";
   private static final String KEY_ENABLED_FILE_EXTENSIONS = "enabledFileExtensions";
+  private static final String KEY_DISABLED_PATH_PATTERNS = "disabledPathPatterns";
   private static final String KEY_ENABLED_VOTING = "enabledVoting";
   private static final String KEY_CONVERT_NEUTRAL_REVIEW_SCORE_TO_POSITIVE =
       "convertNeutralReviewScoreToPositive";
@@ -273,6 +275,10 @@ public class Configuration extends ConfigCore {
   public List<String> getEnabledFileExtensions() {
     return splitConfigRemoveDots(
         getString(KEY_ENABLED_FILE_EXTENSIONS, DEFAULT_ENABLED_FILE_EXTENSIONS));
+  }
+
+  public List<String> getDisabledPathPatterns() {
+    return splitConfig(getString(KEY_DISABLED_PATH_PATTERNS, DEFAULT_DISABLED_PATH_PATTERNS));
   }
 
   public List<String> getDirective() {

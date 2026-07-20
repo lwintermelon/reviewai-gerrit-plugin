@@ -24,6 +24,7 @@ aiUploadedChunkSizeMb: 5
 codeContextPolicy: ON_DEMAND
 convertNeutralReviewScoreToPositive: true
 directive: 
+disabledPathPatterns: 
 disabledTopicFilter: 
 enableMessageDebugging: true
 enabledFileExtensions: 

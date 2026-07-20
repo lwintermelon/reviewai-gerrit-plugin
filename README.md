@@ -247,6 +247,16 @@ directive = End each reply with \"Hope this helps!\"
   ts, html, css, cs, cpp, c, h, php, rb, swift, kt, r, jl, go, scala, pl, pm, rs, dart, lua, sh, vb, bat".
 
   **NOTE**: Extensions without a leading dot (e.g., 'py') are also accepted.
+- `disabledPathPatterns`: Excludes files whose paths contain any of the configured substrings from review. This operates
+  at the patch-filtering level — excluded files are stripped from the diff before line counting (`maxReviewLines`) and
+  before the patch is sent to AI. The default value is empty (no exclusions).
+
+  Example — exclude generated code directories:
+  ```
+  disabledPathPatterns = gen/
+  disabledPathPatterns = generated/
+  disabledPathPatterns = third_party/
+  ```
 - `enabledVoting`: Initially disabled (false). If set to true, allows AI to cast a vote on each reviewed Patch Set by
   assigning a score.
 - `convertNeutralReviewScoreToPositive`: Enabled by default (true). When enabled, a neutral final review score (`0`)

@@ -1,0 +1,18 @@
+diff --git a/gen/generated.py b/gen/generated.py
+--- a/gen/generated.py
++++ b/gen/generated.py
+@@ -1 +1 @@
+-print('old generated')
++print('new generated')
+diff --git a/gen/subdir/also_generated.py b/gen/subdir/also_generated.py
+--- a/gen/subdir/also_generated.py
++++ b/gen/subdir/also_generated.py
+@@ -1 +1 @@
+-old
++new
+diff --git a/src/main.py b/src/main.py
+--- a/src/main.py
++++ b/src/main.py
+@@ -1 +1 @@
+-print('old main')
++print('new main')
